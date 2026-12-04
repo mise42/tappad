@@ -26,6 +26,7 @@ pub enum DiscoveryStatus {
 }
 
 static STATUS: Mutex<Option<DiscoveryStatus>> = Mutex::new(None);
+static PUBLISHED_HOST: Mutex<Option<String>> = Mutex::new(None);
 
 /// How this process currently publishes the Host; `None` when it does not publish at all.
 pub fn status() -> Option<DiscoveryStatus> {
@@ -34,6 +35,26 @@ pub fn status() -> Option<DiscoveryStatus> {
 
 fn set_status(status: DiscoveryStatus) {
     *STATUS.lock().unwrap() = Some(status);
+}
+
+/// The `.local` name avahi-daemon publishes for this machine, which differs from the OS host
+/// name after avahi resolves a host name collision. `None` until it is known.
+pub fn published_host() -> Option<String> {
+    PUBLISHED_HOST.lock().unwrap().clone()
+}
+
+fn set_published_host(host: String) {
+    *PUBLISHED_HOST.lock().unwrap() = Some(host);
+}
+
+/// Asks avahi-daemon for the name it publishes, for processes that do not publish the Host.
+pub async fn load_published_host() {
+    #[cfg(target_os = "linux")]
+    match tokio::time::timeout(std::time::Duration::from_secs(2), avahi::host_name()).await {
+        Ok(Ok(host)) => set_published_host(host),
+        Ok(Err(error)) => log::debug!("avahi-daemon host name unavailable: {error}"),
+        Err(_) => log::debug!("avahi-daemon did not report its host name in time"),
+    }
 }
 
 /// Publishes the Host until `shutdown` is cancelled.
@@ -120,7 +141,7 @@ mod avahi {
     use tokio_util::sync::CancellationToken;
     use zbus::{Connection, fdo::DBusProxy};
 
-    use super::{DiscoveryStatus, instance_name, set_status, txt_properties};
+    use super::{DiscoveryStatus, instance_name, set_published_host, set_status, txt_properties};
     use crate::settings::RuntimeSettings;
 
     const AVAHI: &str = "org.freedesktop.Avahi";
@@ -183,6 +204,14 @@ mod avahi {
         let connection = Connection::system().await?;
         ServerProxy::new(&connection).await?.get_state().await?;
         Ok(connection)
+    }
+
+    pub async fn host_name() -> zbus::Result<String> {
+        let connection = Connection::system().await?;
+        ServerProxy::new(&connection)
+            .await?
+            .get_host_name_fqdn()
+            .await
     }
 
     pub async fn run(
@@ -297,6 +326,7 @@ mod avahi {
             return Ok(None);
         }
         let host = server.get_host_name_fqdn().await?;
+        set_published_host(host.clone());
         let txt: Vec<Vec<u8>> = txt_properties(settings, &host)
             .into_iter()
             .map(|(key, value)| format!("{key}={value}").into_bytes())

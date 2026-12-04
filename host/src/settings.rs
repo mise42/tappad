@@ -69,7 +69,8 @@ impl RuntimeSettings {
     }
 
     pub fn local_url(&self, include_token: bool) -> String {
-        self.control_url(&self.local_hostname(), include_token)
+        let host = crate::discovery::published_host().unwrap_or_else(|| self.local_hostname());
+        self.control_url(&host, include_token)
     }
 
     /// The system's `.local` name, which avahi-daemon answers for and the SRV record points at.
