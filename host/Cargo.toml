@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 description = "Headless TapPad Host for Omarchy"
 license = "MIT"
-repository = "https://github.com/miselabs/tappad"
+repository = "https://github.com/mise42/tappad"
 
 [dependencies]
 axum = { version = "0.8", features = ["ws"] }

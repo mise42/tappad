@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Its browser-only module description is superseded by ADR 0006; the naming decision remains unchanged.
+Superseded by [ADR 0008](0008-keep-the-tappad-name.md). Its browser-only module description was earlier superseded by ADR 0006.
 
 ## Context
 

@@ -9,7 +9,7 @@ Do not open a public issue for a vulnerability that could allow unauthorized
 control, credential disclosure, command execution, or access to user input.
 
 Use GitHub's private vulnerability reporting for
-[`miselabs/tappad`](https://github.com/miselabs/tappad/security/advisories/new).
+[`mise42/tappad`](https://github.com/mise42/tappad/security/advisories/new).
 If private reporting is unavailable, email `hello@tappad.app` with the subject
 `TapPad security report`.
 

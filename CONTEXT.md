@@ -35,9 +35,9 @@ The project's open-source posture: integrate with the current Omarchy Shell, com
 A person using, testing, reporting on, or contributing to TapPad. Community Users are not customers and the project does not promise commercial support or platform parity.
 
 **Product Name**:
-OmaPad is the public product name. `TapPad` remains only as a legacy identifier
-during the repository and installed-state migration described in
-`docs/product/omapad-migration.md`.
+TapPad is the public product name and the installed identity (`tappad-host`,
+`io.miselabs.tappad`, `_tappad._tcp`, `~/.config/tappad`). The planned OmaPad
+rename was dropped; see ADR 0008.
 
 **Use Scenario**:
 A concrete situation where a Community User reaches for TapPad, such as controlling an Omarchy machine from a phone, vibe coding on an external display, temporary trackpad use, text transfer, or presentation control. A use scenario is not a product category or product name.

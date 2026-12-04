@@ -17,7 +17,12 @@ The Omarchy release contains:
 - a systemd user service;
 - the Omarchy Quickshell TapPad Shell Surface;
 - the browser Mobile Input Surface assets;
-- reversible install, update, and removal commands.
+- `install.sh` and `uninstall.sh`.
+
+The release ships install and removal; removal keeps `~/.config/tappad`. Update and
+rollback are not implemented or documented yet, and releases do not publish
+checksums. Both are tracked in
+[#30](https://github.com/mise42/tappad/issues/30).
 
 macOS and Windows artifacts are no longer published.
 
@@ -48,4 +53,6 @@ A release is ready after:
 - `omarchy plugin validate` accepts the Shell Surface;
 - install, first launch, pairing, core input, Desktop Actions, restart, update,
   and removal pass on current Omarchy;
-- release notes identify the tested Omarchy version and commit.
+- release notes identify the tested Omarchy version and commit;
+- the release publishes checksums for its archives (not implemented yet,
+  [#30](https://github.com/mise42/tappad/issues/30)).
