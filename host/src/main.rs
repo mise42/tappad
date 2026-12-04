@@ -64,8 +64,8 @@ async fn execute(args: Vec<String>) -> Result<(), Box<dyn Error + Send + Sync>> 
 
     match command {
         "run" => run(data_dir).await,
-        "status" => print_state(&data_dir, false),
-        "pairing" => print_state(&data_dir, true),
+        "status" => print_state(&data_dir, false).await,
+        "pairing" => print_state(&data_dir, true).await,
         "reset-pairing" => reset_pairing(&data_dir),
         "disconnect" => {
             let id = args
@@ -101,7 +101,7 @@ async fn run(data_dir: PathBuf) -> Result<(), Box<dyn Error + Send + Sync>> {
     Ok(())
 }
 
-fn print_state(
+async fn print_state(
     data_dir: &std::path::Path,
     include_pairing: bool,
 ) -> Result<(), Box<dyn Error + Send + Sync>> {
@@ -112,6 +112,8 @@ fn print_state(
             return Ok(());
         }
     }
+    // The local pairing URL names the host avahi-daemon actually publishes.
+    discovery::load_published_host().await;
     let running = host_is_running(settings.port);
     let (input_ready, input_error) = diagnostics::input_device_probe();
     let state = host_surface_state(
