@@ -5,6 +5,7 @@ const files = {
   desktopActions: "host/src/actions.rs",
   hostContract: "host/src/host_contract.rs",
   mobileProtocol: "mobile-app/src/protocol.ts",
+  nativeControls: "mobile-app/src/NativeControlSurface.tsx",
 };
 
 const text = Object.fromEntries(
@@ -14,8 +15,11 @@ const text = Object.fromEntries(
 const frontendActions = uniqueMatches(text.frontend, /data-cmd="([^"]+)"/g);
 const uiActions = rustConstArrayActions(text.desktopActions, "UI_ACTION_IDS");
 const desktopActions = rustConstArrayActions(text.hostContract, "ACTION_IDS");
-const nativeWorkspaceActions = uniqueMatches(text.mobileProtocol, /action:\s*'(workspace\.[^']+)'/g);
-const desktopWorkspaceActions = desktopActions.filter((action) => action.startsWith("workspace."));
+const nativeActions = [
+  ...uniqueMatches(text.mobileProtocol + text.nativeControls, /action:\s*'([^']+)'/g),
+  // ACTION_GROUPS rows are [label, action, done-message] tuples.
+  ...uniqueMatches(text.nativeControls, /\[\s*'[^']*',\s*'([^']+)',\s*'[^']*'\s*\]/g),
+];
 const rustContractVersion = requiredMatch(text.hostContract, /HOST_CONTRACT_VERSION:\s*u16\s*=\s*(\d+)/, "Rust Host Contract version");
 const mobileContractVersion = requiredMatch(text.mobileProtocol, /HOST_CONTRACT_VERSION\s*=\s*(\d+)/, "mobile Host Contract version");
 
@@ -24,7 +28,7 @@ assertNoRawShellDesktopAction(desktopActions, "Desktop host actions");
 
 assertSameSet(frontendActions, uiActions, "frontend data-cmd", "Desktop host UI actions");
 assertSubset(uiActions, desktopActions, "Desktop host UI actions", "Desktop host actions");
-assertSubset(nativeWorkspaceActions, desktopWorkspaceActions, "Native workspace actions", "Host Contract workspace actions");
+assertSubset(nativeActions, desktopActions, "native app actions", "Host Contract actions");
 if (rustContractVersion !== mobileContractVersion) {
   fail(`Host Contract version mismatch: Rust=${rustContractVersion}, mobile=${mobileContractVersion}`);
 }

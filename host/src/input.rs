@@ -3,17 +3,17 @@
 use serde::Serialize;
 use std::io;
 
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", not(tappad_stub_input)))]
 use enigo::{
     Axis, Button, Coordinate,
     Direction::{Click, Press, Release},
     Enigo, Key, Keyboard, Mouse, Settings,
 };
 
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", not(tappad_stub_input)))]
 use log::warn;
 
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", not(tappad_stub_input)))]
 pub struct InputDevice {
     enigo: Enigo,
 }
@@ -69,7 +69,7 @@ pub fn input_capabilities() -> InputCapabilities {
     }
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", not(tappad_stub_input)))]
 impl InputDevice {
     pub fn new() -> io::Result<Self> {
         let enigo = Enigo::new(&platform_settings()).map_err(to_io_error)?;
@@ -171,7 +171,7 @@ impl InputDevice {
     }
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", not(tappad_stub_input)))]
 fn run_with_reconnect_on_stale_backend<T>(
     backend: &mut T,
     mut operation: impl FnMut(&mut T) -> io::Result<()>,
@@ -188,21 +188,21 @@ fn run_with_reconnect_on_stale_backend<T>(
     }
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", not(tappad_stub_input)))]
 fn is_stale_input_backend_error(error: &io::Error) -> bool {
     let text = error.to_string();
     text.contains("could not flush Wayland queue") || text.contains("Broken pipe")
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", not(tappad_stub_input)))]
 fn platform_settings() -> Settings {
     Settings::default()
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(any(not(target_os = "linux"), tappad_stub_input))]
 pub struct InputDevice;
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(any(not(target_os = "linux"), tappad_stub_input))]
 impl InputDevice {
     pub fn new() -> io::Result<Self> {
         Ok(Self)
@@ -237,7 +237,7 @@ impl InputDevice {
     }
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(any(not(target_os = "linux"), tappad_stub_input))]
 fn unsupported_input_error() -> io::Error {
     io::Error::new(
         io::ErrorKind::Unsupported,
@@ -245,7 +245,7 @@ fn unsupported_input_error() -> io::Error {
     )
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", not(tappad_stub_input)))]
 fn key_for_code(code: &str) -> Option<Key> {
     if let Some(letter) = code.strip_prefix("Key").and_then(single_ascii_char) {
         if letter.is_ascii_uppercase() {
@@ -305,7 +305,7 @@ fn key_for_code(code: &str) -> Option<Key> {
     }
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", not(tappad_stub_input)))]
 fn pointer_button(button: &str) -> io::Result<Button> {
     match button {
         "left" => Ok(Button::Left),
@@ -318,7 +318,7 @@ fn pointer_button(button: &str) -> io::Result<Button> {
     }
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", not(tappad_stub_input)))]
 fn single_ascii_char(value: &str) -> Option<char> {
     let mut chars = value.chars();
     let ch = chars.next()?;
@@ -329,12 +329,12 @@ fn single_ascii_char(value: &str) -> Option<char> {
     }
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", not(tappad_stub_input)))]
 fn to_io_error(error: impl std::fmt::Debug) -> io::Error {
     io::Error::other(format!("{error:?}"))
 }
 
-#[cfg(all(test, target_os = "linux"))]
+#[cfg(all(test, target_os = "linux", not(tappad_stub_input)))]
 mod tests {
     use super::{
         input_capabilities, is_stale_input_backend_error, pointer_button,

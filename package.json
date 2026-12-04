@@ -9,7 +9,10 @@
   "scripts": {
     "check:desktop-actions": "node scripts/check-desktop-actions.mjs",
     "check:download-manifest": "node scripts/check-download-manifest.mjs",
+    "check:host-secrets": "node scripts/check-host-secrets.mjs",
+    "check:installed-identity": "node scripts/check-installed-identity.mjs",
     "check:landing": "node scripts/check-landing-download-links.mjs",
-    "test": "pnpm run check:desktop-actions && pnpm run check:download-manifest && pnpm run check:landing && pnpm --filter mobile-app test && pnpm --filter mobile-app typecheck"
+    "check:shell-surface": "node scripts/check-shell-surface.mjs",
+    "test": "pnpm run check:desktop-actions && pnpm run check:download-manifest && pnpm run check:landing && pnpm run check:host-secrets && pnpm run check:shell-surface && pnpm run check:installed-identity && pnpm --filter mobile-app test && pnpm --filter mobile-app typecheck"
   }
 }

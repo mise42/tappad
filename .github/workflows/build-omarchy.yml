@@ -79,6 +79,9 @@ jobs:
       - name: Test Omarchy Host
         run: cargo test --locked --manifest-path host/Cargo.toml
 
+      - name: Check Host logs redact phone input
+        run: node scripts/check-host-log-redaction.mjs
+
       - name: Build Omarchy Host
         if: github.ref == 'refs/heads/main'
         run: cargo build --release --locked --manifest-path host/Cargo.toml
