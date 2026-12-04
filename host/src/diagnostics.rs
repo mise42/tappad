@@ -181,6 +181,13 @@ fn linux_capabilities(
             lan_status,
         ),
         capability(
+            "lan_discovery",
+            "LAN discovery",
+            "Pairing and server",
+            PRODUCT_SUPPORTED,
+            discovery_status(),
+        ),
+        capability(
             "token_gated_websocket",
             "Token-gated WebSocket",
             "Pairing and server",
@@ -422,6 +429,25 @@ impl RuntimeEvidence {
     fn with_evidence(mut self, evidence: impl Into<String>) -> Self {
         self.evidence.push(evidence.into());
         self
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn discovery_status() -> RuntimeEvidence {
+    use crate::discovery::{DiscoveryStatus, status};
+    match status() {
+        Some(DiscoveryStatus::Avahi(name)) => {
+            RuntimeEvidence::ready(format!("published via avahi-daemon as \"{name}\""))
+        }
+        Some(DiscoveryStatus::AvahiWaiting(reason)) => RuntimeEvidence {
+            status: RUNTIME_MISSING_DEPENDENCY,
+            evidence: vec![reason],
+        },
+        Some(DiscoveryStatus::Builtin) => RuntimeEvidence::ready(
+            "avahi-daemon was unavailable at startup; the built-in mDNS responder publishes the service",
+        ),
+        Some(DiscoveryStatus::Failed(error)) => RuntimeEvidence::failed(error),
+        None => RuntimeEvidence::unknown("this process is not publishing the Host"),
     }
 }
 

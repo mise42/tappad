@@ -53,7 +53,7 @@ impl RuntimeSettings {
         let mut names = vec![
             "localhost".to_string(),
             "127.0.0.1".to_string(),
-            settings.mdns_hostname().trim_end_matches('.').to_string(),
+            settings.local_hostname(),
         ];
         names.extend(settings.lan_host.map(|host| host.to_string()));
         settings.tls_fingerprint =
@@ -69,30 +69,31 @@ impl RuntimeSettings {
     }
 
     pub fn local_url(&self, include_token: bool) -> String {
-        self.control_url(self.mdns_hostname().trim_end_matches('.'), include_token)
+        self.control_url(&self.local_hostname(), include_token)
     }
 
-    pub fn mdns_hostname(&self) -> String {
-        let short_id: String = self
-            .host_id
+    /// The system's `.local` name, which avahi-daemon answers for and the SRV record points at.
+    pub fn local_hostname(&self) -> String {
+        let name = self.hostname.trim().trim_end_matches('.');
+        let name = name.strip_suffix(".local").unwrap_or(name);
+        let label: String = name
+            .split('.')
+            .next()
+            .unwrap_or_default()
             .chars()
-            .take(8)
             .map(|ch| {
                 if ch.is_ascii_alphanumeric() || ch == '-' {
                     ch.to_ascii_lowercase()
                 } else {
-                    'x'
+                    '-'
                 }
             })
             .collect();
-        let short_id = if short_id.ends_with('-') {
-            format!("{short_id}x")
-        } else if short_id.is_empty() {
-            "unknown".to_string()
-        } else {
-            short_id
-        };
-        format!("tappad-{short_id}.local.")
+        let label = label.trim_matches('-');
+        format!(
+            "{}.local",
+            if label.is_empty() { "localhost" } else { label }
+        )
     }
 
     pub fn lan_url(&self, include_token: bool) -> Option<String> {
@@ -501,40 +502,23 @@ mod tests {
     }
 
     #[test]
-    fn mdns_hostname_uses_the_stable_host_id() {
-        let settings = RuntimeSettings {
-            bind_host: "0.0.0.0".to_string(),
-            port: 8765,
-            token: "token".to_string(),
-            host_id: "host-id".to_string(),
-            hostname: "Mise Omarchy.local".to_string(),
-            launch_at_login: false,
-            lan_host: None,
-            tls_fingerprint: "ab".repeat(32),
-        };
-
-        assert_eq!(settings.mdns_hostname(), "tappad-host-id.local.");
-        assert_eq!(
-            settings.local_url(false),
-            "https://tappad-host-id.local:8765/"
-        );
-    }
-
-    #[test]
-    fn mdns_hostname_is_a_valid_dns_label_for_legacy_ids() {
+    fn local_url_uses_the_system_local_name() {
         let mut settings = RuntimeSettings {
             bind_host: "0.0.0.0".to_string(),
             port: 8765,
             token: "token".to_string(),
-            host_id: "AB_12--_legacy".to_string(),
-            hostname: "host".to_string(),
+            host_id: "host-id".to_string(),
+            hostname: "Workstation".to_string(),
             launch_at_login: false,
             lan_host: None,
             tls_fingerprint: "ab".repeat(32),
         };
 
-        assert_eq!(settings.mdns_hostname(), "tappad-abx12--x.local.");
-        settings.host_id = "ABCDEF--".to_string();
-        assert_eq!(settings.mdns_hostname(), "tappad-abcdef--x.local.");
+        assert_eq!(settings.local_hostname(), "workstation.local");
+        assert_eq!(settings.local_url(false), "https://workstation.local:8765/");
+        settings.hostname = "Mise Omarchy.local.".to_string();
+        assert_eq!(settings.local_hostname(), "mise-omarchy.local");
+        settings.hostname = "nuc.lan.example".to_string();
+        assert_eq!(settings.local_hostname(), "nuc.local");
     }
 }

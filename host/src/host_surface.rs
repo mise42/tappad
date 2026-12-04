@@ -290,7 +290,7 @@ mod tests {
         assert_eq!(
             state.pairing.preferred_url,
             format!(
-                "https://tappad-host-id.local:8765/#token=pair-token&fp={}",
+                "https://desktop.local:8765/#token=pair-token&fp={}",
                 "ab".repeat(32)
             )
         );
@@ -325,10 +325,7 @@ mod tests {
         let state = host_surface_state(&test_settings(), true, None, false, true, None);
 
         assert!(state.pairing.token.is_none());
-        assert_eq!(
-            state.pairing.preferred_url,
-            "https://tappad-host-id.local:8765/"
-        );
+        assert_eq!(state.pairing.preferred_url, "https://desktop.local:8765/");
         assert!(state.server_status.token_enabled);
     }
 

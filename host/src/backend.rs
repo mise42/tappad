@@ -95,13 +95,7 @@ pub fn spawn(
     let shutdown = CancellationToken::new();
     let shutdown_for_task = shutdown.clone();
     let state = Arc::new(runtime);
-    let discovery = match discovery::publish(state.settings()) {
-        Ok(discovery) => Some(discovery),
-        Err(error) => {
-            warn!("TapPad mDNS publication unavailable: {error}");
-            None
-        }
-    };
+    let discovery = tokio::spawn(discovery::run(state.settings().clone(), shutdown.clone()));
 
     let app = Router::new()
         .route("/ws", get(ws_handler))
@@ -124,11 +118,7 @@ pub fn spawn(
             warn!("TapPad backend stopped with error: {error}");
         }
 
-        if let Some(discovery) = discovery {
-            if let Err(error) = discovery.shutdown() {
-                warn!("TapPad mDNS shutdown failed: {error}");
-            }
-        }
+        let _ = discovery.await;
     });
 
     Ok(RunningBackend { shutdown, task })

@@ -1,9 +1,9 @@
 {
   "serviceType": "_tappad._tcp.local.",
   "hostId": "host-id",
-  "host": "tappad-host-id.local",
+  "host": "desktop.local",
   "port": 8765,
-  "pairingUrl": "https://tappad-host-id.local:8765/#token=pair-token&fp=abababababababababababababababababababababababababababababababab",
+  "pairingUrl": "https://desktop.local:8765/#token=pair-token&fp=abababababababababababababababababababababababababababababababab",
   "authorization": {
     "type": "authorize",
     "password": "fixture-only"
