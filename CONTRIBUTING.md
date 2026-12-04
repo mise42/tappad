@@ -6,7 +6,7 @@ architecture.
 
 ## Before starting
 
-1. Search the existing [issues](https://github.com/miselabs/tappad/issues).
+1. Search the existing [issues](https://github.com/mise42/tappad/issues).
 2. Open an issue for behavior changes, Desktop Actions, Host Contract changes,
    Device Authorization, or Quickshell integration.
 3. Include the Omarchy version and the user-visible outcome.

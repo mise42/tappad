@@ -27,8 +27,12 @@ TapPad has three maintained runtime modules:
 1. **TapPad Host** — a small headless Rust process that owns input injection,
    the LAN WebSocket, Device Authorization, mDNS, settings, and named Desktop
    Actions.
-2. **TapPad Shell Surface** — an Omarchy Quickshell plugin that owns status,
-   readiness, pairing, and lifecycle controls.
+2. **TapPad Shell Surface** — an Omarchy Quickshell plugin for status, pairing,
+   and lifecycle. Today it shows whether the Host is running, shows the pairing
+   QR code, restarts the Host, and disconnects clients. Start and stop,
+   readiness failure reasons, and pairing reset with confirmation are planned
+   ([#32](https://github.com/mise42/tappad/issues/32)); until then use
+   `tappad-host start`, `stop`, and `reset-pairing` in a terminal.
 
 3. **TapPad Mobile App** — the native Expo client for discovery, pairing, secure storage, input, and authorization.
 

@@ -5,10 +5,10 @@ Pod::Spec.new do |s|
   s.description    = s.summary
   s.license        = 'MIT'
   s.author         = 'TapPad'
-  s.homepage       = 'https://github.com/miselabs/tappad'
+  s.homepage       = 'https://github.com/mise42/tappad'
   s.platforms      = { :ios => '16.4' }
   s.swift_version  = '5.9'
-  s.source         = { git: 'https://github.com/miselabs/tappad.git' }
+  s.source         = { git: 'https://github.com/mise42/tappad.git' }
   s.static_framework = true
 
   s.dependency 'ExpoModulesCore'
