@@ -1,6 +1,8 @@
 /target
 **/target
 **/node_modules
+# pnpm-lock.yaml at the repo root is the only JavaScript lockfile
+package-lock.json
 **/src-tauri/gen/schemas/linux-schema.json
 /.build
 **/.build
