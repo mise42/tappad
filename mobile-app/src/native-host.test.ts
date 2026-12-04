@@ -12,7 +12,7 @@ test('native scanner and connection use the headless Host pairing contract', () 
   const parsed = parsePairingQrData(fixture.pairingUrl, [fixture.host], fixture.port);
   assert.deepEqual(parsed, { ok: true, token: 'pair-token', fingerprint: fixture.fingerprint });
   if (!parsed.ok) throw new Error(parsed.error);
-  assert.equal(socketUrl(fixture.host, fixture.port), 'wss://tappad-host-id.local:8765/ws');
+  assert.equal(socketUrl(fixture.host, fixture.port), 'wss://desktop.local:8765/ws');
   assert.equal(parsePairingQrData(fixture.pairingUrl, ['another-host.local'], fixture.port).ok, false);
   assert.equal(supportsPointerButton(fixture.ready), true);
   assert.equal(verifyHostProof(parsed.token, parsed.fingerprint, fixture.binding.nonce, fixture.ready.hostProof), true);

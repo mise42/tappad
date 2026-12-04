@@ -5,7 +5,7 @@ import { parsePairingQrData } from './pairing-qr.ts';
 
 const token = 'abcdefghijklmnopqrstuv';
 const fp = '0123456789abcdef'.repeat(4);
-const hosts = ['192.168.100.126', 'tappad-host-id.local.', 'fe80::1234'];
+const hosts = ['192.168.100.126', 'desktop.local.', 'fe80::1234'];
 const link = (host: string, fragment = `token=${token}&fp=${fp}`) => `https://${host}:8765/#${fragment}`;
 
 test('accepts the Desktop Host LAN pairing URL with its certificate fingerprint', () => {
@@ -18,7 +18,7 @@ test('accepts the Desktop Host LAN pairing URL with its certificate fingerprint'
 });
 
 test('accepts the selected host local alias and IPv6 address', () => {
-  assert.equal(parsePairingQrData(link('tappad-host-id.local'), hosts, 8765).ok, true);
+  assert.equal(parsePairingQrData(link('desktop.local'), hosts, 8765).ok, true);
   assert.equal(parsePairingQrData(link('[fe80::1234]'), hosts, 8765).ok, true);
 });
 
