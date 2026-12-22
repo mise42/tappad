@@ -1,4 +1,4 @@
-const CACHE_NAME = 'touchpad-v12';
+const CACHE_NAME = 'touchpad-v13';
 const PRECACHE = ['/', '/index.html', '/styles.css', '/app.js'];
 
 self.addEventListener('install', (event) => {

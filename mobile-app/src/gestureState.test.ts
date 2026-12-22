@@ -4,6 +4,8 @@ import test from 'node:test';
 import {
   beginGesture,
   centroid,
+  createKeyPress,
+  KEY_PRESS_DELAY_MS,
   recordPosition,
   shouldBeginDrag,
   shouldRightClick,
@@ -63,4 +65,58 @@ test('a two-finger tap is a right click, a two-finger scroll is not', () => {
 
 test('centroid tracks two-finger scrolling without favoring either finger', () => {
   assert.deepEqual(centroid([{ x: 0, y: 10 }, { x: 10, y: 20 }]), { x: 5, y: 15 });
+});
+
+function recordKeyPress() {
+  const events: string[] = [];
+  const press = createKeyPress(() => events.push('down'), () => events.push('up'));
+  return { events, press };
+}
+
+test('a swipe that starts on a key sends nothing, even when it ends without the page scrolling', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { events, press } = recordKeyPress();
+  press.begin({ x: 0, y: 0 });
+  press.move({ x: 0, y: TAP_MAX_TRAVEL });
+  t.mock.timers.tick(KEY_PRESS_DELAY_MS * 3);
+  press.end();
+  assert.deepEqual(events, []);
+});
+
+test('a quick tap that lifts before the press delay still types the key', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { events, press } = recordKeyPress();
+  press.begin({ x: 0, y: 0 });
+  press.move({ x: TAP_MAX_TRAVEL - 1, y: 0 });
+  t.mock.timers.tick(KEY_PRESS_DELAY_MS - 1);
+  press.end();
+  assert.deepEqual(events, ['down', 'up']);
+  t.mock.timers.tick(KEY_PRESS_DELAY_MS);
+  assert.deepEqual(events, ['down', 'up']);
+});
+
+test('a held key goes down after the delay and stays down until release', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { events, press } = recordKeyPress();
+  press.begin({ x: 0, y: 0 });
+  t.mock.timers.tick(KEY_PRESS_DELAY_MS);
+  assert.deepEqual(events, ['down']);
+  press.move({ x: 40, y: 0 });
+  assert.deepEqual(events, ['down']);
+  press.end();
+  assert.deepEqual(events, ['down', 'up']);
+});
+
+test('a touch the scrolling page takes before the delay sends nothing; after it, only the release', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { events, press } = recordKeyPress();
+  press.begin({ x: 0, y: 0 });
+  press.cancel();
+  t.mock.timers.tick(KEY_PRESS_DELAY_MS * 3);
+  assert.deepEqual(events, []);
+
+  press.begin({ x: 0, y: 0 });
+  t.mock.timers.tick(KEY_PRESS_DELAY_MS);
+  press.cancel();
+  assert.deepEqual(events, ['down', 'up']);
 });

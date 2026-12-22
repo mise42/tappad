@@ -61,6 +61,65 @@ export function shouldRightClick(state: GestureState, now: number) {
   return state.maxTouches === 2 && !state.moved && now - state.startedAt < TAP_MAX_DURATION_MS;
 }
 
+// A button that sends input must not fire for a touch that was swiping the page: a key goes down only once its
+// touch has stayed within TAP_MAX_TRAVEL for this long, or on release if it never travelled that far.
+export const KEY_PRESS_DELAY_MS = 100;
+
+export type KeyPress = {
+  begin(point: Point): void;
+  move(point: Point): void;
+  // Release: a touch that never travelled is a keystroke even if it lifted before the delay.
+  end(): void;
+  // The page scrolled or the system took the touch: a key that is not down yet is never sent.
+  cancel(): void;
+  readonly pressing: boolean;
+};
+
+export function createKeyPress(down: () => void, up: () => void): KeyPress {
+  let start: Point | null = null;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let isDown = false;
+
+  const reset = () => {
+    if (timer) clearTimeout(timer);
+    timer = null;
+    start = null;
+  };
+
+  return {
+    begin(point) {
+      this.cancel();
+      start = point;
+      timer = setTimeout(() => {
+        timer = null;
+        isDown = true;
+        down();
+      }, KEY_PRESS_DELAY_MS);
+    },
+    move(point) {
+      if (timer && start && distance(start, point) >= TAP_MAX_TRAVEL) reset();
+    },
+    end() {
+      if (timer) {
+        down();
+        up();
+      } else if (isDown) {
+        up();
+      }
+      isDown = false;
+      reset();
+    },
+    cancel() {
+      if (isDown) up();
+      isDown = false;
+      reset();
+    },
+    get pressing() {
+      return isDown || timer !== null;
+    },
+  };
+}
+
 export function centroid(points: Point[]): Point {
   if (!points.length) return { x: 0, y: 0 };
   const total = points.reduce((sum, point) => ({ x: sum.x + point.x, y: sum.y + point.y }), { x: 0, y: 0 });

@@ -271,28 +271,55 @@ function clearPendingTap() {
   lastTapTime = 0;
 }
 
+// A key goes down only once its touch has stayed within 10 px for KEY_PRESS_DELAY, or on release if it never moved,
+// so a swipe that starts on a key scrolls the panel without typing it.
+const KEY_PRESS_DELAY = 100;
+
 document.querySelectorAll("[data-key]").forEach((button) => {
   const code = button.dataset.key;
+  let start = null;
+  let pressTimer = null;
+
+  const clearPending = () => {
+    clearTimeout(pressTimer);
+    pressTimer = null;
+    start = null;
+  };
 
   const onDown = (e) => {
     e.preventDefault();
-    pressKey(code);
+    clearPending();
+    start = { x: e.clientX, y: e.clientY };
     button.classList.add("pressed");
+    pressTimer = setTimeout(() => {
+      pressTimer = null;
+      pressKey(code);
+    }, KEY_PRESS_DELAY);
+  };
+
+  const onMove = (e) => {
+    if (!pressTimer || Math.hypot(e.clientX - start.x, e.clientY - start.y) < 10) return;
+    clearPending();
+    button.classList.remove("pressed");
   };
 
   const onUp = (e) => {
     e.preventDefault();
+    if (pressTimer) pressKey(code);
+    clearPending();
     releaseKey(code);
     button.classList.remove("pressed");
   };
 
   const onCancel = (e) => {
     e.preventDefault();
+    clearPending();
     releaseKey(code);
     button.classList.remove("pressed");
   };
 
   button.addEventListener("pointerdown", onDown);
+  button.addEventListener("pointermove", onMove);
   button.addEventListener("pointerup", onUp);
   button.addEventListener("pointercancel", onCancel);
   button.addEventListener("pointerleave", onCancel);

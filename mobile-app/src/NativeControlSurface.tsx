@@ -32,12 +32,15 @@ import {
 import {
   beginGesture,
   centroid,
+  createKeyPress,
+  distance,
   DOUBLE_TAP_WINDOW_MS,
   recordPosition,
   shouldBeginDrag,
   shouldRightClick,
   shouldTap,
   TAP_MAX_DURATION_MS,
+  TAP_MAX_TRAVEL,
   type GestureState,
   type Point,
 } from './gestureState';
@@ -985,7 +988,7 @@ function PadPanel({
       {workspaceActions.length > 0 ? (
         <View style={styles.workspaceRow}>
           {workspaceButtons.map(({ label, action }) => (
-            <Pressable
+            <TapPressable
               key={action}
               accessibilityRole="button"
               accessibilityLabel={moving ? `Move window to workspace ${label}` : `Switch to workspace ${label}`}
@@ -1000,10 +1003,10 @@ function PadPanel({
               style={({ pressed }) => [styles.workspaceNumberButton, moving && styles.workspaceNumberButtonMoving, pressed && styles.actionButtonPressed]}
             >
               <Text style={[styles.workspaceNumberText, moving && styles.workspaceNumberTextMoving]}>{label}</Text>
-            </Pressable>
+            </TapPressable>
           ))}
           {moveWindowActions.length > 0 ? (
-            <Pressable
+            <TapPressable
               accessibilityRole="switch"
               accessibilityLabel="Move window mode"
               accessibilityHint="When on, the next workspace number moves the current window there"
@@ -1013,7 +1016,7 @@ function PadPanel({
             >
               <MaterialCommunityIcons name="arrow-right-bold-box-outline" size={16} color={moving ? theme.color.onPrimary : theme.color.textStrong} />
               <Text style={[styles.moveWindowToggleText, moving && styles.moveWindowToggleTextActive]}>Move</Text>
-            </Pressable>
+            </TapPressable>
           ) : null}
         </View>
       ) : null}
@@ -1061,7 +1064,7 @@ function PadPanel({
           autoCorrect={false}
           style={styles.textInput}
         />
-        <Pressable
+        <TapPressable
           accessibilityRole="button"
           accessibilityLabel="Send text and press Enter"
           accessibilityHint="Long press to send the text without pressing Enter."
@@ -1071,7 +1074,7 @@ function PadPanel({
         >
           <Text style={styles.sendButtonText}>Send</Text>
           <MaterialCommunityIcons name="keyboard-return" size={15} color={theme.color.onPrimary} />
-        </Pressable>
+        </TapPressable>
       </View>
     </View>
   );
@@ -1079,7 +1082,7 @@ function PadPanel({
 
 function LatchKeyButton({ label, latched, onPress }: { label: string; latched: boolean; onPress: () => void }) {
   return (
-    <Pressable
+    <TapPressable
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ selected: latched }}
@@ -1087,7 +1090,7 @@ function LatchKeyButton({ label, latched, onPress }: { label: string; latched: b
       style={({ pressed }) => [styles.keyButton, styles.keyButtonCompact, (latched || pressed) && styles.keyButtonPressed]}
     >
       <Text style={[styles.keyButtonText, latched && styles.keyButtonTextPressed]}>{label}</Text>
-    </Pressable>
+    </TapPressable>
   );
 }
 
@@ -1099,20 +1102,60 @@ function KeyButton({ label, code, onDown, onUp, compact = false }: {
   compact?: boolean;
 }) {
   const [pressed, setPressed] = useState(false);
-  const release = useCallback(() => {
-    setPressed(false);
-    onUp(code);
-  }, [code, onUp]);
+  const handlers = useRef({ onDown, onUp, code });
+  handlers.current = { onDown, onUp, code };
+  const keyPress = useMemo(() => createKeyPress(
+    () => handlers.current.onDown(handlers.current.code),
+    () => handlers.current.onUp(handlers.current.code),
+  ), []);
+  useEffect(() => () => keyPress.cancel(), [keyPress]);
+  // Raw touch events instead of Pressable's press-in, which fires as the finger lands and so typed a key for every
+  // swipe that started on the keyboard. A scrolling page cancels the touch before the key goes down.
   return (
-    <Pressable
+    <View
+      accessible
       accessibilityRole="button"
       accessibilityLabel={label}
-      onPressIn={() => { setPressed(true); onDown(code); }}
-      onPressOut={release}
+      onTouchStart={(event) => {
+        keyPress.begin({ x: event.nativeEvent.pageX, y: event.nativeEvent.pageY });
+        setPressed(true);
+      }}
+      onTouchMove={(event) => {
+        keyPress.move({ x: event.nativeEvent.pageX, y: event.nativeEvent.pageY });
+        setPressed(keyPress.pressing);
+      }}
+      onTouchEnd={() => { keyPress.end(); setPressed(false); }}
+      onTouchCancel={() => { keyPress.cancel(); setPressed(false); }}
       style={[styles.keyButton, compact && styles.keyButtonCompact, pressed && styles.keyButtonPressed]}
     >
       <Text style={[styles.keyButtonText, pressed && styles.keyButtonTextPressed]}>{label}</Text>
-    </Pressable>
+    </View>
+  );
+}
+
+// Pressable fires onPress for any release inside the button, so on a tablet, where the buttons are large and a panel
+// often fits without scrolling, a swipe that starts and ends on one button clicked it.
+function TapPressable({ onPress, ...props }: ComponentProps<typeof Pressable>) {
+  const start = useRef<Point | null>(null);
+  const moved = useRef(false);
+  return (
+    <Pressable
+      {...props}
+      onTouchStart={(event) => {
+        start.current = { x: event.nativeEvent.pageX, y: event.nativeEvent.pageY };
+        moved.current = false;
+      }}
+      onTouchMove={(event) => {
+        if (start.current && distance(start.current, { x: event.nativeEvent.pageX, y: event.nativeEvent.pageY }) >= TAP_MAX_TRAVEL) {
+          moved.current = true;
+        }
+      }}
+      onPress={(event) => {
+        const swiped = moved.current;
+        moved.current = false;
+        if (!swiped) onPress?.(event);
+      }}
+    />
   );
 }
 
@@ -1143,14 +1186,14 @@ function KeysPanel({ pressKey, releaseKey, releaseAll }: {
           </View>
         ))}
       </View>
-      <Pressable
+      <TapPressable
         accessibilityRole="button"
         accessibilityLabel="Release all held keys"
         onPress={releaseAll}
         style={({ pressed }) => [styles.releaseButton, pressed && styles.releaseButtonPressed]}
       >
         <Text style={styles.releaseButtonText}>Release all keys</Text>
-      </Pressable>
+      </TapPressable>
     </ScrollView>
   );
 }
@@ -1182,7 +1225,7 @@ function ActionsPanel({ capabilities, capabilityError, sendAction }: {
               if (capability?.state === 'hidden') return null;
               const unavailable = capability?.state !== 'supported';
               return (
-                <Pressable
+                <TapPressable
                   key={action}
                   accessibilityRole="button"
                   accessibilityState={{ disabled: unavailable }}
@@ -1196,7 +1239,7 @@ function ActionsPanel({ capabilities, capabilityError, sendAction }: {
                 >
                   <Text style={styles.actionButtonText}>{label}</Text>
                   {unavailable && capabilities ? <Text style={styles.actionStateUnavailable}>Unavailable</Text> : null}
-                </Pressable>
+                </TapPressable>
               );
             })}
           </View>
@@ -1218,7 +1261,7 @@ function MediaPanel({ sendAction }: { sendAction: (label: string, action: string
           <Text style={styles.groupTitle}>{group.title}</Text>
           <View style={styles.mediaRow}>
             {group.actions.map(({ icon, label, action, done, primary }) => (
-              <Pressable
+              <TapPressable
                 key={action}
                 accessibilityRole="button"
                 accessibilityLabel={label}
@@ -1232,7 +1275,7 @@ function MediaPanel({ sendAction }: { sendAction: (label: string, action: string
               >
                 <MaterialCommunityIcons name={icon} color={primary ? theme.color.onPrimary : theme.color.textStrong} size={27} />
                 <Text style={[styles.mediaLabel, primary && styles.mediaLabelPrimary]}>{label}</Text>
-              </Pressable>
+              </TapPressable>
             ))}
           </View>
         </View>
