@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Prepares a fresh Amp orb to run the checks in AGENTS.md:
+# pnpm test, cargo test for host/, and scripts/check-host-log-redaction.mjs.
+set -euo pipefail
+
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+step() {
+  local name="$1"
+  shift
+  local start=$SECONDS
+  echo "==> $name"
+  "$@"
+  echo "<== $name ($((SECONDS - start))s)"
+}
+
+install_system_packages() {
+  # enigo's Wayland backend links against libxkbcommon, as in CI.
+  local missing=()
+  for pkg in libxkbcommon-dev pkg-config build-essential; do
+    dpkg -s "$pkg" >/dev/null 2>&1 || missing+=("$pkg")
+  done
+  if ((${#missing[@]})); then
+    sudo apt-get update -qq
+    sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends "${missing[@]}"
+  fi
+}
+
+install_rust() {
+  # CI uses the stable toolchain.
+  if [[ ! -x "$HOME/.cargo/bin/rustup" ]]; then
+    curl --proto '=https' --tlsv1.2 -sSf --compressed https://sh.rustup.rs |
+      sh -s -- -y --profile minimal --default-toolchain stable --no-modify-path
+  fi
+  # shellcheck source=/dev/null
+  source "$HOME/.cargo/env"
+  # Login shells read ~/.bash_profile; Amp keeps the PATH directories it adds in the snapshot.
+  grep -qs '.cargo/bin' "$HOME/.bash_profile" ||
+    echo 'export PATH="$HOME/.cargo/bin:$PATH"' >>"$HOME/.bash_profile"
+}
+
+install_js_dependencies() {
+  corepack enable >/dev/null 2>&1 || true
+  # Install without CI=true so pnpm test's dependency check finds node_modules up to date.
+  pnpm install --frozen-lockfile </dev/null
+}
+
+prebuild_host() {
+  # Warm both Host builds the checks use, so a thread's first run compiles only TapPad itself.
+  cargo test --locked --manifest-path host/Cargo.toml --no-run
+  CARGO_TARGET_DIR=host/target/log-redaction RUSTFLAGS="--cfg tappad_stub_input" \
+    cargo build --locked --manifest-path host/Cargo.toml
+}
+
+step "System packages" install_system_packages
+step "Rust toolchain" install_rust
+step "JavaScript dependencies" install_js_dependencies
+step "Host test build" prebuild_host
