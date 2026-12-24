@@ -3,7 +3,7 @@
   "hostId": "host-id",
   "host": "desktop.local",
   "port": 8765,
-  "pairingUrl": "https://desktop.local:8765/#token=pair-token&fp=abababababababababababababababababababababababababababababababab",
+  "pairingUrl": "tappad://desktop.local:8765#token=pair-token&fp=abababababababababababababababababababababababababababababababab",
   "authorization": {
     "type": "authorize",
     "password": "fixture-only"

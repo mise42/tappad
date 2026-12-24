@@ -1,4 +1,4 @@
-//! Stable capabilities shared by the Host and browser surface.
+//! Stable capabilities shared by the Host and the native app.
 
 use std::collections::BTreeMap;
 

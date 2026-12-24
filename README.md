@@ -15,7 +15,6 @@ endorsed by Omarchy or the Omacom Foundation.
 - Omarchy actions for workspaces, screenshots, screen recording, media, window
   control, Walker, and lock
 - A native Expo phone/tablet app with nearby Host discovery, QR pairing, secure credential storage, and one-click Omarchy authorization
-- A Host-served browser surface as a secondary fallback
 
 Input stays between the phone or tablet and the Omarchy machine on the local
 network. TapPad is not a remote desktop or cloud relay.
@@ -44,7 +43,7 @@ long-running Omarchy Shell process.
 ## Repository layout
 
 The Rust Host lives in `host/`; the Quickshell plugin lives in
-`omarchy-plugin/`; the native phone UI lives in `mobile-app/`. The secondary browser surface lives in `mobile/`. The previous Tauri, native macOS, and Windows desktop implementations have been removed; Expo is maintained.
+`omarchy-plugin/`; the native phone UI lives in `mobile-app/`. The previous Tauri, native macOS, and Windows desktop implementations have been removed; Expo is maintained.
 
 The only supported desktop target is current Omarchy. The native mobile client retains Android and iOS support; see [mobile-app/README.md](mobile-app/README.md) for development builds.
 

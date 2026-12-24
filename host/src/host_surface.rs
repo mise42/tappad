@@ -137,12 +137,6 @@ pub fn host_surface_state(
     }
 }
 
-pub fn render_mobile_index(html: &str, actions: &BTreeMap<String, CapabilityStatus>) -> String {
-    let manifest = serde_json::to_string(actions).unwrap_or_else(|_| "{}".to_string());
-    let script = format!("<script>window.__TAPPAD_ACTIONS__ = {manifest};</script>");
-    html.replace("</head>", &format!("{script}\n</head>"))
-}
-
 fn pairing_links(settings: &RuntimeSettings, include_pairing_token: bool) -> PairingLinks {
     let local_url = settings.local_url(include_pairing_token);
     let lan_url = settings.lan_url(include_pairing_token);
@@ -214,10 +208,7 @@ fn readiness(label: &'static str, state: &'static str, note: Option<&str>) -> Re
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{
-        actions::action_capabilities, host_contract::HOST_CONTRACT_VERSION,
-        protocol::PROTOCOL_VERSION,
-    };
+    use crate::{host_contract::HOST_CONTRACT_VERSION, protocol::PROTOCOL_VERSION};
 
     fn test_settings() -> RuntimeSettings {
         RuntimeSettings {
@@ -290,7 +281,7 @@ mod tests {
         assert_eq!(
             state.pairing.preferred_url,
             format!(
-                "https://desktop.local:8765/#token=pair-token&fp={}",
+                "tappad://desktop.local:8765#token=pair-token&fp={}",
                 "ab".repeat(32)
             )
         );
@@ -325,7 +316,7 @@ mod tests {
         let state = host_surface_state(&test_settings(), true, None, false, true, None);
 
         assert!(state.pairing.token.is_none());
-        assert_eq!(state.pairing.preferred_url, "https://desktop.local:8765/");
+        assert_eq!(state.pairing.preferred_url, "tappad://desktop.local:8765");
         assert!(state.server_status.token_enabled);
     }
 
@@ -345,17 +336,5 @@ mod tests {
             state.server_status.reason.as_deref(),
             Some("port 8765 is already in use")
         );
-    }
-
-    #[test]
-    fn mobile_index_injects_action_manifest() {
-        let rendered = render_mobile_index(
-            r#"<html><head><script src="/app.js"></script></head></html>"#,
-            &action_capabilities(),
-        );
-
-        assert!(rendered.contains("window.__TAPPAD_ACTIONS__"));
-        assert!(rendered.contains("screenrecord.screen"));
-        assert!(rendered.contains(r#"<script src="/app.js"></script>"#));
     }
 }

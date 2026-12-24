@@ -3,6 +3,7 @@
 // pairing token reaches the log. Phone input (typed text, pasted text, key
 // codes, passwords, raw button and action strings) must never be logged.
 import { spawn, spawnSync } from "node:child_process";
+import { createHmac, randomBytes } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -76,12 +77,25 @@ async function waitForToken() {
   throw new Error(`the Host did not start listening on port ${PORT}`);
 }
 
-function exercise(pairingToken) {
+// Connects the way the native app does: an HMAC of the pairing token bound to the Host certificate, never the
+// token itself (see mobile-app/src/host-binding.ts and host/src/tls.rs).
+async function bindingAuthorization(pairingToken) {
+  const response = await fetch(`http://127.0.0.1:${PORT}/api/local-state`, {
+    headers: { Authorization: `Bearer ${pairingToken}` },
+  });
+  if (!response.ok) throw new Error(`the Host refused its local state (${response.status})`);
+  const { fingerprint } = (await response.json()).pairing;
+  const nonce = randomBytes(16).toString("base64url");
+  const proof = createHmac("sha256", pairingToken).update(`tappad-client-v1\n${fingerprint}\n${nonce}`).digest("hex");
+  return `TapPad-Binding ${nonce}.${proof}`;
+}
+
+async function exercise(pairingToken) {
+  const authorization = await bindingAuthorization(pairingToken);
   return new Promise((resolve, reject) => {
-    const socket = new WebSocket(`ws://127.0.0.1:${PORT}/ws`);
+    const socket = new WebSocket(`ws://127.0.0.1:${PORT}/ws`, { headers: { Authorization: authorization } });
     const timer = setTimeout(() => reject(new Error("the Host never sent ready")), 10_000);
     socket.onerror = () => reject(new Error("the WebSocket connection failed"));
-    socket.onopen = () => socket.send(JSON.stringify({ type: "auth", token: pairingToken }));
     socket.onmessage = async (event) => {
       if (JSON.parse(event.data).type !== "ready") return;
       clearTimeout(timer);

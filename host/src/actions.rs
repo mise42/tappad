@@ -34,25 +34,6 @@ impl DesktopActionAdapter for UnsupportedActionAdapter {
     }
 }
 
-pub const UI_ACTION_IDS: &[&str] = &[
-    "screenrecord.screen",
-    "screenrecord.window",
-    "screenrecord.screen.audio",
-    "screenrecord.screen.webcam",
-    "screenrecord.stop",
-    "open_recordings_folder",
-    "screenshot",
-    "close_window",
-    "app_launcher",
-    "lock_screen",
-    "media.prev",
-    "media.play_pause",
-    "media.next",
-    "media.volume_down",
-    "media.mute",
-    "media.volume_up",
-];
-
 pub(crate) type ActionFuture<'a> =
     Pin<Box<dyn Future<Output = Result<(), ActionError>> + Send + 'a>>;
 
@@ -72,11 +53,6 @@ impl DesktopActions {
     }
 
     pub fn capabilities(&self) -> BTreeMap<String, CapabilityStatus> {
-        debug_assert!(
-            UI_ACTION_IDS
-                .iter()
-                .all(|action| ACTION_IDS.contains(action))
-        );
         let capabilities = ACTION_IDS
             .iter()
             .map(|action| ((*action).to_string(), self.adapter.capability(action)))
@@ -307,16 +283,6 @@ mod tests {
             .filter(|action| action.starts_with("workspace."))
         {
             assert!(capabilities.contains_key(*action), "missing {action}");
-        }
-    }
-
-    #[test]
-    fn current_ui_actions_remain_a_compatible_registry_subset() {
-        for action in UI_ACTION_IDS {
-            assert!(
-                ACTION_IDS.contains(action),
-                "UI action {action} is unregistered"
-            );
         }
     }
 

@@ -7,7 +7,9 @@ module.exports = ({ config }) => {
     ...config,
     name: 'TapPad Dev',
     slug: 'tappad-mobile-dev',
-    scheme: 'tappad-dev',
+    // The dev build also opens tappad:// pairing links so QR pairing can be tested; Android asks which app to use
+    // when the release app is installed too.
+    scheme: ['tappad-dev', 'tappad'],
     android: {
       ...config.android,
       package: 'com.miselabs.tappad.mobile.dev',

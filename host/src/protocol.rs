@@ -1,4 +1,4 @@
-//! Browser-to-Host protocol messages.
+//! Phone-to-Host protocol messages.
 
 use serde::{Deserialize, Serialize};
 
@@ -13,9 +13,6 @@ pub const PROTOCOL_VERSION: u16 = 2;
 pub enum ClientMessage {
     #[serde(rename = "clientInfo")]
     ClientInfo { name: String },
-    /// Browser clients cannot set headers, so they authenticate with their first message.
-    #[serde(rename = "auth")]
-    Auth { token: String },
     #[serde(rename = "hostState")]
     HostState,
     #[serde(rename = "move")]

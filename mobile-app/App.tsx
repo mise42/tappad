@@ -9,6 +9,7 @@ import {
   AppState,
   FlatList,
   KeyboardAvoidingView,
+  Linking,
   Platform,
   Pressable,
   StyleSheet,
@@ -21,6 +22,7 @@ import { SafeAreaProvider, SafeAreaView, initialWindowMetrics } from 'react-nati
 import { PinnedWebSocket, probeFingerprint, randomNonce } from './modules/tappad-pinned-socket';
 import { NativeControlSurface } from './src/NativeControlSurface';
 import { bindingAuthorization, verifyHostProof } from './src/host-binding';
+import { linkMatchesHost, parsePairingLink, type PairingLink } from './src/pairing-qr';
 import { PairingQrScanner } from './src/pairing-qr-scanner';
 import { theme } from './src/theme';
 
@@ -137,6 +139,8 @@ function AppContent() {
   const [autoReconnectEnabled, setAutoReconnectEnabled] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const attemptedReconnects = useRef(new Set<string>());
+  // A tappad:// pairing link the app was opened with, waiting until discovery finds the Host it names.
+  const [pendingLink, setPendingLink] = useState<PairingLink | null>(null);
 
   const hosts = useMemo(
     () => Object.values(services).sort((left, right) => displayName(left).localeCompare(displayName(right))),
@@ -235,7 +239,34 @@ function AppContent() {
   }, [connect, pairings]);
 
   useEffect(() => {
-    if (!autoReconnectEnabled || connectedHost || selected || connecting) return;
+    const open = (url: string | null) => {
+      if (!url) return;
+      const link = parsePairingLink(url);
+      if (!link.ok) {
+        setError(link.error);
+        return;
+      }
+      setError(null);
+      setPendingLink({ host: link.host, port: link.port, token: link.token, fingerprint: link.fingerprint });
+    };
+    void Linking.getInitialURL().then(open);
+    const subscription = Linking.addEventListener('url', (event) => open(event.url));
+    return () => subscription.remove();
+  }, []);
+
+  useEffect(() => {
+    if (!pendingLink || connectedHost || connecting) return;
+    const service = hosts.find((candidate) => linkMatchesHost(pendingLink, pairingHosts(candidate), candidate.port));
+    if (!service) return;
+    setPendingLink(null);
+    setScannerOpen(false);
+    setSelected(service);
+    setToken(pendingLink.token);
+    void connect(service, pendingLink.token, pendingLink.fingerprint);
+  }, [connect, connectedHost, connecting, hosts, pendingLink]);
+
+  useEffect(() => {
+    if (!autoReconnectEnabled || pendingLink || connectedHost || selected || connecting) return;
     const pairedHost = hosts.find((service) => pairings[hostId(service)]);
     if (!pairedHost) return;
 
@@ -244,7 +275,7 @@ function AppContent() {
     attemptedReconnects.current.add(key);
     const saved = pairings[hostId(pairedHost)];
     void connect(pairedHost, saved.token, saved.fingerprint);
-  }, [autoReconnectEnabled, connect, connectedHost, connecting, hosts, pairings, selected]);
+  }, [autoReconnectEnabled, connect, connectedHost, connecting, hosts, pairings, pendingLink, selected]);
 
   if (connectedHost) {
     return (

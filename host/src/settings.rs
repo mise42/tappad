@@ -102,14 +102,15 @@ impl RuntimeSettings {
             .map(|host| self.control_url(&host.to_string(), include_token))
     }
 
-    /// Pairing credentials go in the fragment, which browsers never send to the Host.
+    /// The pairing link the QR code carries: `tappad://<host>:<port>#token=<token>&fp=<sha256>`.
+    /// The TapPad app opens the `tappad` scheme and pins `fp` as the Host certificate.
     fn control_url(&self, host: &str, include_token: bool) -> String {
         let fragment = if include_token {
             format!("#token={}&fp={}", self.token, self.tls_fingerprint)
         } else {
             String::new()
         };
-        format!("https://{host}:{}/{fragment}", self.port)
+        format!("tappad://{host}:{}{fragment}", self.port)
     }
 }
 
@@ -516,7 +517,7 @@ mod tests {
         };
 
         assert_eq!(settings.local_hostname(), "workstation.local");
-        assert_eq!(settings.local_url(false), "https://workstation.local:8765/");
+        assert_eq!(settings.local_url(false), "tappad://workstation.local:8765");
         settings.hostname = "Mise Omarchy.local.".to_string();
         assert_eq!(settings.local_hostname(), "mise-omarchy.local");
         settings.hostname = "nuc.lan.example".to_string();

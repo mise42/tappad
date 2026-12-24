@@ -1,17 +1,15 @@
-//! LAN HTTP and WebSocket runtime for the browser control surface.
+//! LAN HTTP and WebSocket runtime for the native TapPad app.
 
 use axum::{
     Json, Router,
-    body::Body,
     extract::{
         ConnectInfo, Query, State,
         ws::{Message as WsMessage, WebSocket, WebSocketUpgrade},
     },
-    http::{HeaderMap, StatusCode, Uri, header},
+    http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
     routing::{get, post},
 };
-use include_dir::{Dir, include_dir};
 use log::{info, warn};
 use std::{
     collections::BTreeSet,
@@ -27,13 +25,13 @@ use tokio_rustls::rustls::ServerConfig;
 use tokio_util::sync::CancellationToken;
 
 use crate::{
-    actions::{DesktopActions, action_capabilities, platform_actions},
+    actions::{DesktopActions, platform_actions},
     authorization,
     connections::Connections,
     diagnostics::{record_action_attempt, record_action_failure, record_action_success},
     discovery,
     host_contract::current_host_contract,
-    host_surface::{HostSurfaceState, host_surface_state, render_mobile_index},
+    host_surface::{HostSurfaceState, host_surface_state},
     input::{InputDevice, input_capabilities},
     listener::{HostListener, PeerInfo},
     protocol::{ClientMessage, ServerMessage},
@@ -42,20 +40,9 @@ use crate::{
     tls,
 };
 
-static MOBILE_ASSETS: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/../mobile");
 static CLIENT_COUNTER: AtomicU64 = AtomicU64::new(0);
 const PASTE_TEXT_LIMIT_BYTES: usize = 12_000;
 const PASTE_SUBMIT_DELAY: std::time::Duration = std::time::Duration::from_millis(200);
-const FIRST_MESSAGE_AUTH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
-
-/// How a WebSocket client proved it holds the pairing token.
-enum SocketAuth {
-    /// Native app: the `TapPad-Binding` header bound the token to this Host certificate. The
-    /// value is the Host's answering proof, returned in `ready`.
-    Bound(String),
-    /// Browser surface: it cannot set headers, so its first message must be `auth`.
-    FirstMessage,
-}
 
 pub struct BackendRuntime {
     input: Arc<Mutex<InputDevice>>,
@@ -102,7 +89,6 @@ pub fn spawn(
         .route("/api/host-state", get(api_host_state))
         .route("/api/local-state", get(api_local_state))
         .route("/api/disconnect", post(api_disconnect))
-        .fallback(static_fallback)
         .with_state(state);
 
     let task = tokio::spawn(async move {
@@ -196,57 +182,27 @@ async fn ws_handler(
     headers: HeaderMap,
     State(state): State<Arc<BackendRuntime>>,
 ) -> impl IntoResponse {
-    let auth = match socket_auth(&headers, &state.settings) {
-        Some(auth) => auth,
+    let host_proof = match socket_auth(&headers, &state.settings) {
+        Some(proof) => proof,
         None => {
             state.connections.lock().await.reject();
             return (StatusCode::FORBIDDEN, "Forbidden").into_response();
         }
     };
 
-    ws.on_upgrade(move |socket| handle_socket(socket, state, auth))
+    ws.on_upgrade(move |socket| handle_socket(socket, state, host_proof))
 }
 
-fn socket_auth(headers: &HeaderMap, settings: &RuntimeSettings) -> Option<SocketAuth> {
-    let Some(value) = headers.get(header::AUTHORIZATION) else {
-        return Some(SocketAuth::FirstMessage);
-    };
+/// Accepts a WebSocket only when the `TapPad-Binding` header binds the pairing token to this Host
+/// certificate, and returns the Host's answering proof for `ready`.
+fn socket_auth(headers: &HeaderMap, settings: &RuntimeSettings) -> Option<String> {
+    let value = headers.get(header::AUTHORIZATION)?;
     let (nonce, proof) = tls::parse_binding(value.to_str().ok()?)?;
-    tls::verify_client_proof(&settings.token, &settings.tls_fingerprint, nonce, proof).then(|| {
-        SocketAuth::Bound(tls::host_proof(
-            &settings.token,
-            &settings.tls_fingerprint,
-            nonce,
-        ))
-    })
+    tls::verify_client_proof(&settings.token, &settings.tls_fingerprint, nonce, proof)
+        .then(|| tls::host_proof(&settings.token, &settings.tls_fingerprint, nonce))
 }
 
-/// Waits for the browser surface's `auth` message; nothing else is accepted before it.
-async fn authenticate_first_message(socket: &mut WebSocket, token: &str) -> bool {
-    let Ok(Some(Ok(WsMessage::Text(text)))) =
-        tokio::time::timeout(FIRST_MESSAGE_AUTH_TIMEOUT, socket.recv()).await
-    else {
-        return false;
-    };
-    matches!(
-        serde_json::from_str::<ClientMessage>(&text),
-        Ok(ClientMessage::Auth { token: provided })
-            if tls::constant_time_eq(provided.as_bytes(), token.as_bytes())
-    )
-}
-
-async fn handle_socket(mut socket: WebSocket, state: Arc<BackendRuntime>, auth: SocketAuth) {
-    let host_proof = match auth {
-        SocketAuth::Bound(proof) => Some(proof),
-        SocketAuth::FirstMessage => {
-            if !authenticate_first_message(&mut socket, &state.settings.token).await {
-                state.connections.lock().await.reject();
-                let _ = socket.send(WsMessage::Close(None)).await;
-                return;
-            }
-            None
-        }
-    };
+async fn handle_socket(mut socket: WebSocket, state: Arc<BackendRuntime>, host_proof: String) {
     let client_id = format!("client-{}", CLIENT_COUNTER.fetch_add(1, Ordering::SeqCst));
     info!("client connected: {client_id}");
     let mut client_input = ClientInputState::default();
@@ -257,7 +213,7 @@ async fn handle_socket(mut socket: WebSocket, state: Arc<BackendRuntime>, auth: 
         host_proof: slot, ..
     } = &mut ready
     {
-        *slot = host_proof;
+        *slot = Some(host_proof);
     }
     let _ = socket
         .send(WsMessage::Text(
@@ -307,7 +263,6 @@ async fn handle_socket(mut socket: WebSocket, state: Arc<BackendRuntime>, auth: 
                     .await;
                 continue;
             }
-            ClientMessage::Auth { .. } => continue,
             _ => {}
         }
         state.connections.lock().await.input(&client_id);
@@ -635,48 +590,6 @@ async fn send_paste_shortcut(
     Ok(())
 }
 
-async fn static_fallback(uri: Uri) -> Response {
-    let path = match mobile_asset_path(uri.path()) {
-        Some(path) => path,
-        None => return (StatusCode::BAD_REQUEST, "Invalid path\n").into_response(),
-    };
-
-    let Some(file) = MOBILE_ASSETS.get_file(&path) else {
-        return (StatusCode::NOT_FOUND, "Not found\n").into_response();
-    };
-
-    if path == "index.html" {
-        let rendered = render_mobile_index(
-            std::str::from_utf8(file.contents()).unwrap_or_default(),
-            &action_capabilities(),
-        );
-        return Response::builder()
-            .header(header::CONTENT_TYPE, "text/html; charset=utf-8")
-            .header(header::CACHE_CONTROL, "no-store")
-            .body(Body::from(rendered))
-            .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response());
-    }
-
-    let mime = match file
-        .path()
-        .extension()
-        .and_then(|extension| extension.to_str())
-    {
-        Some("html") => "text/html; charset=utf-8",
-        Some("css") => "text/css; charset=utf-8",
-        Some("js") => "application/javascript; charset=utf-8",
-        Some("json") => "application/json; charset=utf-8",
-        Some("svg") => "image/svg+xml",
-        _ => "application/octet-stream",
-    };
-
-    Response::builder()
-        .header(header::CONTENT_TYPE, mime)
-        .header(header::CACHE_CONTROL, "no-store")
-        .body(Body::from(file.contents().to_vec()))
-        .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
-}
-
 fn truncate_to_char_boundary(text: String, max_bytes: usize) -> String {
     if text.len() <= max_bytes {
         return text;
@@ -689,29 +602,12 @@ fn truncate_to_char_boundary(text: String, max_bytes: usize) -> String {
     text[..limit].to_string()
 }
 
-fn mobile_asset_path(uri_path: &str) -> Option<String> {
-    let path = uri_path.trim_start_matches('/');
-    if path.is_empty() {
-        return Some("index.html".to_string());
-    }
-
-    if path
-        .split('/')
-        .any(|component| component.is_empty() || component == "." || component == "..")
-    {
-        return None;
-    }
-
-    Some(path.to_string())
-}
-
 #[cfg(test)]
 mod tests {
     use super::{
-        BackendEffect, ClientInputState, PASTE_TEXT_LIMIT_BYTES, mobile_asset_path,
-        truncate_to_char_boundary,
+        BackendEffect, ClientInputState, PASTE_TEXT_LIMIT_BYTES, truncate_to_char_boundary,
     };
-    use super::{HeaderMap, SocketAuth, header, local_authorized, socket_auth};
+    use super::{HeaderMap, header, local_authorized, socket_auth};
     use crate::{settings::RuntimeSettings, tls};
 
     #[test]
@@ -734,24 +630,21 @@ mod tests {
         };
 
         let proof = tls::client_proof("pair-token", &settings.tls_fingerprint, nonce);
-        match with_auth(format!("TapPad-Binding {nonce}.{proof}")) {
-            Some(SocketAuth::Bound(host_proof)) => assert_eq!(
-                host_proof,
-                tls::host_proof("pair-token", &settings.tls_fingerprint, nonce)
-            ),
-            _ => panic!("bound token must be accepted"),
-        }
+        assert_eq!(
+            with_auth(format!("TapPad-Binding {nonce}.{proof}")),
+            Some(tls::host_proof(
+                "pair-token",
+                &settings.tls_fingerprint,
+                nonce
+            ))
+        );
         // A proof made against an intercepting certificate is useless at the real Host.
         let relayed = tls::client_proof("pair-token", &"cd".repeat(32), nonce);
         assert!(with_auth(format!("TapPad-Binding {nonce}.{relayed}")).is_none());
         let wrong_token = tls::client_proof("other", &settings.tls_fingerprint, nonce);
         assert!(with_auth(format!("TapPad-Binding {nonce}.{wrong_token}")).is_none());
         assert!(with_auth("Bearer pair-token".into()).is_none());
-        // Without a header the browser surface must authenticate with its first message.
-        assert!(matches!(
-            socket_auth(&HeaderMap::new(), &settings),
-            Some(SocketAuth::FirstMessage)
-        ));
+        assert!(socket_auth(&HeaderMap::new(), &settings).is_none());
     }
 
     #[test]
@@ -776,14 +669,6 @@ mod tests {
             &HeaderMap::new(),
             "fixture-only"
         ));
-    }
-
-    #[test]
-    fn mobile_asset_path_rejects_traversal() {
-        assert_eq!(mobile_asset_path("/"), Some("index.html".to_string()));
-        assert_eq!(mobile_asset_path("/app.js"), Some("app.js".to_string()));
-        assert!(mobile_asset_path("/../Cargo.toml").is_none());
-        assert!(mobile_asset_path("/mobile/../../Cargo.toml").is_none());
     }
 
     #[test]

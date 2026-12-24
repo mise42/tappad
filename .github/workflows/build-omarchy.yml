@@ -7,7 +7,6 @@ on:
     paths:
       - ".github/workflows/build-omarchy.yml"
       - "host/**"
-      - "mobile/**"
       - "mobile-app/**"
       - "tests/**"
       - "package.json"
@@ -20,7 +19,6 @@ on:
     paths:
       - ".github/workflows/build-omarchy.yml"
       - "host/**"
-      - "mobile/**"
       - "mobile-app/**"
       - "tests/**"
       - "package.json"
@@ -98,7 +96,6 @@ jobs:
           install -m755 packaging/uninstall.sh "$stage/uninstall.sh"
           install -m644 packaging/systemd/tappad-host.service "$stage/tappad-host.service"
           cp -R omarchy-plugin "$stage/omarchy-plugin"
-          cp -R mobile "$stage/mobile"
           cp LICENSE README.md "$stage/"
           tar -C release-stage -czf TapPad-Omarchy-x86_64.tar.gz TapPad-Omarchy-x86_64
 

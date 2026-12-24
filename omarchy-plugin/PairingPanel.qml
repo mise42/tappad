@@ -44,7 +44,7 @@ Panel {
           root.hostRunning = state.serverStatus.running === true
           root.hostName = state.serverStatus.host || "TapPad"
           root.clients = state.clients || []
-          root.address = state.pairing.preferredUrl || ""
+          root.address = (state.pairing.preferredUrl || "").replace(/^tappad:\/\//, "")
           root.error = !root.hostRunning ? "Host is stopped. Start it to connect."
             : root.clients.length === 0 && state.lastRejectedAt && Date.now() - state.lastRejectedAt < 60000
               ? "Pairing was rejected. Scan the current QR code again." : ""

@@ -1,6 +1,6 @@
 # TapPad
 
-Omarchy is the only desktop target. The headless Rust Host is in `host/`, the Quickshell plugin in `omarchy-plugin/`, and the native Expo app in `mobile-app/` (the primary phone client; `mobile/` is the Host-served browser fallback).
+Omarchy is the only desktop target. The headless Rust Host is in `host/`, the Quickshell plugin in `omarchy-plugin/`, and the native Expo app in `mobile-app/`, the only phone client.
 
 Before finishing, run `pnpm test`, `cargo test --locked --manifest-path host/Cargo.toml`, and `node scripts/check-host-log-redaction.mjs`. CI runs all three; they enforce the Host Contract and Desktop Action catalog, that no phone input or credential reaches logs or process arguments, the Shell Surface command set, and installed identifiers.
 
